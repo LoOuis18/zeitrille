@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12352c">
+<meta name="description" content="Songs hören und in den eigenen Zeitstrahl einordnen. Online mit Freunden, jeder am eigenen Gerät.">
+<title>Zeitrille</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" type="module"></script>
+</head>
+<body>
+<main id="home" hidden>
+  <div class="home-text">
+    <h1>Zeitrille</h1>
+    <p class="lead">Ein Song läuft. War das vor oder nach „Dancing Queen“? Leg ihn an die richtige Stelle in deinem Zeitstrahl.</p>
+    <form id="entry" autocomplete="off">
+      <label>Dein Name
+        <input id="name" maxlength="16" required autocomplete="nickname">
+      </label>
+      <div class="entry-join">
+        <label>Raumcode
+          <input id="code" maxlength="4" autocapitalize="characters" spellcheck="false" placeholder="ABCD">
+        </label>
+        <button class="btn" type="submit" value="join">Beitreten</button>
+      </div>
+      <button class="btn main" type="submit" value="create" id="create">Neuen Raum öffnen</button>
+    </form>
+    <p id="resume" hidden></p>
+    <button class="link" data-act="rules">So wird gespielt</button>
+  </div>
+  <div class="home-art" id="art" aria-hidden="true"></div>
+</main>
+
+<div id="room" hidden>
+  <header class="bar">
+    <span class="brand">Zeitrille</span>
+    <span class="code" id="roomcode"></span>
+    <span class="spacer"></span>
+    <button class="link" data-act="mute" id="mute"></button>
+    <button class="link" data-act="rules">Regeln</button>
+    <button class="link" data-act="leave">Verlassen</button>
+  </header>
+  <main id="lobby" hidden></main>
+  <main id="game" hidden>
+    <ul id="players" class="players" aria-label="Mitspieler"></ul>
+    <section class="stage">
+      <button class="disc" id="disc" data-act="play"></button>
+      <div class="stage-text">
+        <div id="status" aria-live="polite"></div>
+        <div id="timer" class="timer" hidden><i></i></div>
+        <div id="guess"></div>
+      </div>
+    </section>
+    <section class="track">
+      <h2 id="trackname"></h2>
+      <div class="strip" id="strip"></div>
+    </section>
+    <div id="actions" class="actions"></div>
+    <section class="track mine" id="mine"></section>
+  </main>
+</div>
+
+<dialog id="rules">
+  <h2>So wird gespielt</h2>
+  <ol>
+    <li>Jeder startet mit einer Karte und 2 Chips. Reihum läuft für eine Person ein unbekannter Song.</li>
+    <li>Wer dran ist, wählt die Lücke im eigenen Zeitstrahl, in die der Song passt. Richtig: Die Karte bleibt. Falsch: Sie ist weg.</li>
+    <li>Vor dem Aufdecken können die anderen dagegenhalten. Das kostet einen Chip. Lag die Person am Zug falsch und du richtig, bekommst du die Karte.</li>
+    <li>Wer Titel und Interpret nennt, während er dran ist, verdient einen Chip. Mehr als 5 Chips kann niemand haben.</li>
+    <li>1 Chip tauscht den Song gegen einen anderen. 3 Chips legen ihn sicher an die richtige Stelle.</li>
+    <li>Wer zuerst die vereinbarte Zahl an Karten hat, gewinnt.</li>
+  </ol>
+  <p>Es zählt das Jahr der ersten Veröffentlichung. Bei gleichen Jahren sind beide Seiten richtig.</p>
+  <form method="dialog"><button class="btn main">Verstanden</button></form>
+</dialog>
+<div id="toast" role="alert" hidden></div>
+</body>
+</html>
