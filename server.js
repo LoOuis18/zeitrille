@@ -203,6 +203,7 @@ function act(room, playerId, body) {
       return loadSong(room);
     case 'lobby': host(); if (game.phase !== 'over') return; dropClips(room); game.backToLobby(); break;
     case 'remove': host(); if (body.playerId !== playerId) removeMember(room, body.playerId); break;
+    case 'ping': return; // Gerät fragt nach, ob es den Raum noch gibt.
     case 'leave': removeMember(room, playerId); break;
     default: throw new RuleError('Unbekannte Aktion.');
   }
