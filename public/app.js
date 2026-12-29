@@ -15,7 +15,8 @@ const FILTER_NAMES = { mix: 'Alles gemischt', de: 'Nur deutschsprachig', old: 'V
 let me = null; // { code, id, token }
 let state = null;
 let stream = null;
-let pick = null; // gewählte Lücke
+let pick = null; // gewählter Platz
+let moreOpen = false; // weitere Einstellungen aufgeklappt
 let deadline = 0;
 let muted = store(localStorage, 'zr-muted') === true;
 
@@ -33,8 +34,11 @@ function unlockAudio() {
   audio.play().catch(() => {});
 }
 
+/** Sitzen alle zusammen, spielt nur das Gerät der Person am Zug. Sonst läuft die Musik doppelt. */
+const hearsMusic = () => Boolean(state) && (state.settings.sound === 'all' || state.activeId === me.id);
+
 function syncAudio() {
-  const wanted = state?.phase === 'over' ? null : state?.clip ?? null;
+  const wanted = state?.phase === 'over' || !hearsMusic() ? null : state?.clip ?? null;
   if (wanted === clip) return;
   clip = wanted;
   audio.pause();
@@ -109,6 +113,20 @@ function rings(cls, lit) {
   return DECADES.map((d, i) => `<circle class="${cls}${lit === d ? ' lit' : ''}" cx="200" cy="200" r="${82 + i * 14}" fill="none" stroke="var(--d${d})" stroke-width="${lit === d ? 13 : 7}"/>`).join('');
 }
 
+/** Zeigt immer nur einen Weg ins Spiel: neu starten, eingeladen sein oder Code eintippen. */
+let entry = 'create';
+function setEntry(mode) {
+  entry = mode;
+  const create = mode === 'create';
+  $('lead').textContent = mode === 'invited'
+    ? 'Du bist zu einem Musikspiel eingeladen. Gib deinen Namen ein und mach mit.'
+    : 'Das Musikspiel für Freunde: Ein Song läuft, und du schätzt, wann er rauskam.';
+  $('create').hidden = $('create').disabled = !create;
+  $('joinbox').hidden = $('join').disabled = create;
+  $('codelabel').hidden = mode === 'invited';
+  $('switch').textContent = create ? 'Ich habe einen Code bekommen' : 'Lieber selbst ein neues Spiel starten';
+}
+
 function showHome() {
   $('room').hidden = true;
   $('home').hidden = false;
@@ -119,12 +137,13 @@ function showHome() {
     }).join('');
     $('art').innerHTML = `<svg class="rings" viewBox="0 0 600 600">${bands}<circle cx="300" cy="300" r="14" fill="var(--chalk)"/></svg>`;
   }
-  const wanted = new URLSearchParams(location.search).get('raum');
-  if (wanted) $('code').value = wanted.slice(0, 4).toUpperCase();
+  const invited = new URLSearchParams(location.search).get('raum');
+  if (invited) $('code').value = invited.slice(0, 4).toUpperCase();
+  setEntry(invited ? 'invited' : 'create');
   $('name').value ||= store(localStorage, 'zr-name') ?? '';
   const last = store(localStorage, 'zr-last');
   $('resume').hidden = !last;
-  if (last) $('resume').innerHTML = `<button class="btn" data-act="resume">Zurück in Raum ${esc(last.code)}</button>`;
+  if (last) $('resume').innerHTML = `<button class="btn" data-act="resume">Zurück ins letzte Spiel (${esc(last.code)})</button>`;
 }
 
 function update(next) {
@@ -149,7 +168,8 @@ function render() {
   $('lobby').hidden = !lobby;
   $('game').hidden = lobby;
   $('roomcode').textContent = state.code;
-  $('mute').textContent = muted ? 'Ton an' : 'Ton aus';
+  $('mute').innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="${muted ? 'M16 9l5 6M21 9l-5 6' : 'M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11'}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+  $('mute').setAttribute('aria-label', muted ? 'Ton einschalten' : 'Ton ausschalten');
   if (lobby) return renderLobby();
   renderPlayers();
   renderDisc();
@@ -159,23 +179,36 @@ function render() {
   renderActions();
 }
 
+const STEPS = `<ol class="steps">
+  <li><b>Hören</b>Bist du dran, läuft ein Song.</li>
+  <li><b>Schätzen</b>Ist er älter oder neuer als deine Karten?</li>
+  <li><b>Aufdecken</b>Richtig? Dann gehört die Karte dir.</li>
+</ol>`;
+
 function renderLobby() {
   const { settings: s, players } = state;
-  const people = players.map((p) => `<li><span>${esc(p.name)}${p.id === me.id ? ' (du)' : ''}</span>${p.id === state.hostId ? '<small class="soft">Host</small>' : ''}${isHost() && p.id !== me.id ? `<button class="link" data-act="remove" data-id="${p.id}">Entfernen</button>` : ''}</li>`).join('');
-  const option = (v, label, current) => `<option value="${v}"${v === current ? ' selected' : ''}>${label}</option>`;
+  const people = players.map((p) => `<li><span>${esc(p.name)}${p.id === me.id ? ' (du)' : ''}</span>${isHost() && p.id !== me.id ? `<button class="link" data-act="remove" data-id="${p.id}">Entfernen</button>` : ''}</li>`).join('');
+  const select = (key, label, options) => `<label>${label}<select data-set="${key}" data-focus="${key}">${options.map(([v, l]) => `<option value="${v}"${v === s[key] ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`;
   const local = ['localhost', '127.0.0.1'].includes(location.hostname)
     ? '<p class="hint">Dieser Link geht nur auf diesem Computer. Öffne die Seite über die WLAN-Adresse aus dem Terminal, damit andere mitspielen können.</p>' : '';
-  const right = isHost()
-    ? `<label>Musik<select data-set="filter" data-focus="filter">${Object.entries(FILTER_NAMES).map(([v, l]) => option(v, l, s.filter)).join('')}</select></label>
-       <label>Karten bis zum Sieg<select data-set="target" data-focus="target">${[5, 7, 10, 15].map((v) => option(v, v, s.target)).join('')}</select></label>
-       <button class="btn main" data-act="start">${players.length > 1 ? 'Spiel starten' : 'Allein starten'}</button>`
-    : `<p>${FILTER_NAMES[s.filter]}, ${s.target} Karten bis zum Sieg.</p><p class="soft">${esc(player(state.hostId)?.name ?? 'Der Host')} startet das Spiel.</p>`;
-  html('lobby', `<section><h2>Euer Raumcode</h2><p class="bigcode">${state.code}</p><button class="btn" data-act="share">Einladung teilen</button>${local}</section>
-    <section><h2>Im Raum</h2><ul class="people">${people}</ul></section><section class="settings">${right}</section>`);
+  const start = isHost()
+    ? `<button class="btn main big" data-act="start" data-focus="start">${players.length > 1 ? 'Los geht’s' : 'Allein spielen'}</button>
+       <div class="settings">${select('sound', 'Wo spielt ihr?', [['active', 'Wir sitzen zusammen'], ['all', 'Jeder woanders']])}
+       <p class="hint">${s.sound === 'active' ? 'Die Musik läuft nur auf dem Handy der Person, die dran ist.' : 'Die Musik läuft auf allen Handys.'}</p>
+       <details data-more${moreOpen ? ' open' : ''}><summary>Mehr Einstellungen</summary>
+       ${select('filter', 'Welche Musik?', Object.entries(FILTER_NAMES))}
+       ${select('target', 'Wie viele Karten braucht man zum Gewinnen?', [[5, '5 (kurz)'], [7, '7'], [10, '10 (lang)'], [15, '15 (sehr lang)']])}
+       ${select('mode', 'Spielart', [['easy', 'Einfach'], ['pro', 'Mit Chips, für Fortgeschrittene']])}</details></div>`
+    : `<p class="waiting">Warte kurz. ${esc(player(state.hostId)?.name ?? 'Der Host')} startet gleich das Spiel.</p>`;
+  html('lobby', `<section class="how"><h2>So geht’s</h2>${STEPS}<p>Wer zuerst ${s.target} Karten hat, gewinnt.</p></section>
+    <section><h2>Wer spielt mit?</h2><ul class="people">${people}</ul>
+    <button class="btn" data-act="share" data-focus="share">Freunde einladen</button><p class="hint">Oder sag ihnen den Code: <b class="inline-code">${state.code}</b></p>${local}</section>
+    <section>${start}</section>`);
 }
 
 function renderPlayers() {
-  html('players', state.players.map((p) => `<li class="${p.id === state.activeId ? 'on' : ''}${p.online ? '' : ' off'}"><b>${esc(p.name)}</b><span class="count" title="Karten">${p.timeline.length}/${state.settings.target}</span>${chipDots(p.chips)}${p.online ? '' : '<small>offline</small>'}${isHost() && !p.online ? `<button data-act="remove" data-id="${p.id}" aria-label="${esc(p.name)} entfernen">✕</button>` : ''}</li>`).join(''));
+  const { target, mode } = state.settings;
+  html('players', state.players.map((p) => `<li class="${p.id === state.activeId ? 'on' : ''}${p.online ? '' : ' off'}"><b>${p.id === me.id ? 'Du' : esc(p.name)}</b><span>${p.timeline.length} von ${target}</span>${mode === 'pro' ? chipDots(p.chips) : ''}${p.online ? '' : '<small>offline</small>'}${isHost() && !p.online ? `<button data-act="remove" data-id="${p.id}" aria-label="${esc(p.name)} entfernen">✕</button>` : ''}</li>`).join(''));
 }
 
 function renderDisc() {
@@ -187,50 +220,78 @@ function renderDisc() {
     ? `<text class="label-year" x="200" y="216">${song.year}</text>`
     : playing
       ? '<path d="M180 178h14v44h-14zM206 178h14v44h-14z" fill="var(--ink)"/>'
-      : '<path d="M184 174l40 26-40 26z" fill="var(--ink)"/>';
+      : hearsMusic() ? '<path d="M184 174l40 26-40 26z" fill="var(--ink)"/>'
+        : '<path d="M190 222V178l28-7v43" fill="none" stroke="var(--ink)" stroke-width="7"/><circle cx="182" cy="222" r="10" fill="var(--ink)"/><circle cx="210" cy="215" r="10" fill="var(--ink)"/>';
   html('disc', `<svg viewBox="0 0 400 400" aria-hidden="true"><circle cx="200" cy="200" r="198" fill="#071712"/><g class="turn">${rings('groove', lit)}<path d="M200 12v44" stroke="var(--chalk-soft)" stroke-width="3"/></g><g class="label"><circle cx="200" cy="200" r="66" fill="${lit ? `var(--d${lit})` : 'var(--chalk)'}"/>${center}</g><circle id="progress" cx="200" cy="200" r="194" fill="none" stroke="var(--lamp)" stroke-width="7" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 200 200)"/></svg>`);
-  $('disc').className = `disc${playing ? ' playing' : ''}${song ? ' open' : ''}`;
+  const elsewhere = !hearsMusic() && Boolean(state.clip);
+  $('disc').className = `disc${playing || elsewhere ? ' playing' : ''}${song ? ' open' : ''}`;
+  $('caption').textContent = elsewhere || !clip ? '' : playing ? 'Song läuft' : audio.ended ? 'Nochmal hören' : 'Hier tippen für Musik';
+  $('caption').className = clip && !playing && !audio.ended ? 'call' : '';
   $('disc').disabled = !clip;
   $('disc').setAttribute('aria-label', playing ? 'Pause' : 'Song abspielen');
+}
+
+/** Beschreibt einen Platz in Worten, zum Beispiel "zwischen 1971 und 1985". */
+function place(timeline, i, form) {
+  const [before, after] = [timeline[i - 1]?.year, timeline[i]?.year];
+  const [older, newer, both] = form === 'text' ? ['vor', 'nach', 'zwischen'] : ['Älter als', 'Neuer als', 'Zwischen'];
+  if (before === undefined) return `${older} ${after}`;
+  if (after === undefined) return `${newer} ${before}`;
+  return before === after ? `${form === 'text' ? 'zu' : 'Auch'} ${before}` : `${both} ${before} und ${after}`;
+}
+
+/** Der Platz, an den der aufgedeckte Song gehört hätte. */
+const rightPlace = (timeline, year) => { const i = timeline.findIndex((s) => s.year > year); return i < 0 ? timeline.length : i; };
+
+function nextPlayer() {
+  const i = state.players.findIndex((p) => p.id === state.activeId);
+  return state.players[(i + 1) % state.players.length];
 }
 
 function renderStatus() {
   const a = player(state.activeId);
   const name = esc(a?.name ?? '');
-  const { phase, result: r, song } = state;
+  const { phase, result: r, song, settings } = state;
+  const mineNow = isActive();
   let out = '';
   if (phase === 'loading') {
-    out = state.error ? `<h2>Keine Musik</h2><p class="bad">${esc(state.error)}</p>` : `<h2>${isActive() ? 'Du bist dran' : `${name} ist dran`}</h2><p class="soft">Der Song wird geladen.</p>`;
+    out = state.error ? `<h2>Keine Musik</h2><p class="bad">${esc(state.error)}</p>` : `<h2>${mineNow ? 'Du bist dran' : `${name} ist dran`}</h2><p>Der Song kommt gleich.</p>`;
   } else if (phase === 'placing') {
-    out = isActive()
-      ? `<h2>Du bist dran</h2><p>${pick === null ? 'Hör zu und wähle unten die Lücke, in die der Song gehört.' : 'Passt die Lücke? Dann leg die Karte.'}</p>`
-      : `<h2>${name} ist dran</h2><p>Hör mit. Gleich kannst du dagegenhalten.</p>`;
+    if (mineNow) {
+      const only = a.timeline.length === 1 ? a.timeline[0].year : null;
+      const hint = pick !== null ? 'Sicher? Dann tippe unten auf „Hier hinlegen“.'
+        : only ? 'Hör kurz zu und tippe dann auf „Älter“ oder „Neuer“.' : 'Hör kurz zu und tippe dann auf den passenden Platz.';
+      out = `<p class="turn">Du bist dran!</p><h2>${only ? `Ist der Song älter oder neuer als ${only}?` : 'Wann kam dieser Song raus?'}</h2><p>${hint}</p>`;
+    } else {
+      out = `<h2>${name} ist dran</h2><p>Du musst gerade nichts tun. ${hearsMusic() ? 'Hör mit und rate im Kopf.' : `Die Musik läuft bei ${name}.`}</p>`;
+    }
   } else if (phase === 'claiming') {
-    const open = state.waitingFor.includes(me.id);
-    out = open
-      ? `<h2>Liegt ${name} richtig?</h2><p>Wenn nicht, wähle eine andere Lücke. Das kostet einen Chip.</p>`
-      : `<h2>Gleich wird aufgedeckt</h2><p class="soft">Noch am Überlegen: ${state.waitingFor.map((id) => esc(player(id).name)).join(', ')}</p>`;
+    out = state.waitingFor.includes(me.id)
+      ? `<h2>Hat ${name} recht?</h2><p>Wenn nicht, tippe auf den richtigen Platz. Das kostet 1 Chip. Stimmt deiner, bekommst du die Karte.</p>`
+      : `<h2>Gleich wird aufgedeckt</h2><p>Es fehlt noch: ${state.waitingFor.map((id) => esc(player(id).name)).join(', ')}</p>`;
   } else if (phase === 'reveal' && song) {
     const to = player(r.cardTo);
-    let text = r.right
-      ? `${isActive() ? 'Du behältst' : `${name} behält`} die Karte.`
-      : to ? `Falsche Lücke. ${to.id === me.id ? 'Du schnappst dir' : `${esc(to.name)} schnappt sich`} die Karte.`
-        : 'Falsche Lücke. Niemand bekommt die Karte.';
+    const missing = to ? settings.target - to.timeline.length : 0;
+    const who = to?.id === me.id ? 'dir' : esc(to?.name ?? '');
+    const where = place(a.timeline, rightPlace(a.timeline, song.year), 'text');
+    let text = r.right ? '' : `Er gehört ${where}. `;
+    text += to ? `Die Karte gehört jetzt ${who}.${missing > 0 ? ` Noch ${missing} bis zum Sieg.` : ''}` : `${mineNow ? 'Du bekommst' : `${name} bekommt`} diesmal keine Karte.`;
     if (r.bonus) text += ' Titel und Interpret stimmen: 1 Chip dazu.';
     else if (r.guessed) text += ' Titel und Interpret waren nicht beide richtig.';
-    out = `<h2>${esc(song.title)}</h2><p class="artist">${esc(song.artist)}, ${song.year}</p><p class="${r.right || to ? '' : 'bad'}">${text}</p>${song.link ? `<p><a class="link" href="${esc(song.link)}" target="_blank" rel="noopener">Bei Apple Music anhören</a></p>` : ''}`;
+    const verdict = mineNow ? (r.right ? 'Richtig!' : 'Leider falsch') : `${name} lag ${r.right ? 'richtig' : 'falsch'}`;
+    out = `<h2 class="${r.right ? 'good' : 'bad'}">${verdict}</h2><p class="artist"><b>${esc(song.title)}</b> von ${esc(song.artist)} kam <b>${song.year}</b> raus.</p><p>${text}</p>${song.link ? `<p><a class="link" href="${esc(song.link)}" target="_blank" rel="noopener">Bei Apple Music anhören</a></p>` : ''}`;
   } else if (phase === 'over') {
     const w = player(state.winnerId);
     const list = [...state.players].sort((x, y) => (y.id === state.winnerId) - (x.id === state.winnerId) || y.timeline.length - x.timeline.length || y.chips - x.chips);
-    out = `<h2>${w?.id === me.id ? 'Du hast gewonnen!' : `${esc(w?.name ?? 'Niemand')} gewinnt!`}</h2><ol class="ranking">${list.map((p) => `<li><span>${esc(p.name)}</span><span>${cards(p.timeline.length)}</span></li>`).join('')}</ol>`;
+    out = `<h2>${w?.id === me.id ? 'Du hast gewonnen!' : `${esc(w?.name ?? 'Niemand')} hat gewonnen!`}</h2><ol class="ranking">${list.map((p) => `<li><span>${esc(p.name)}</span><span>${cards(p.timeline.length)}</span></li>`).join('')}</ol>`;
   }
   html('status', out);
   $('timer').hidden = phase !== 'claiming';
 }
 
 function renderGuess() {
-  const on = state.phase === 'placing' && isActive();
-  html('guess', on ? `<div class="guess" data-clip="${state.clip}"><p>Erkannt? Titel und Interpret bringen einen Chip.</p><input id="g-title" aria-label="Titel" placeholder="Titel" maxlength="80" autocomplete="off"><input id="g-artist" aria-label="Interpret" placeholder="Interpret" maxlength="80" autocomplete="off"></div>` : '');
+  const on = state.phase === 'placing' && isActive() && state.settings.mode === 'pro';
+  html('guess', on ? `<div class="guess" data-clip="${state.clip}"><p>Extra: Kennst du Titel und Interpret? Das bringt 1 Chip.</p><input id="g-title" aria-label="Titel" placeholder="Titel" maxlength="80" autocomplete="off"><input id="g-artist" aria-label="Interpret" placeholder="Interpret" maxlength="80" autocomplete="off"></div>` : '');
 }
 
 function cardHtml(song, fresh) {
@@ -243,31 +304,37 @@ function renderTracks() {
   if (!owner) return;
   const choosing = (phase === 'placing' && isActive()) || (phase === 'claiming' && state.waitingFor.includes(me.id));
   const placed = phase === 'placing' && isActive() ? pick : state.gap;
-  const showGhosts = ['placing', 'claiming'].includes(phase) || (phase === 'reveal' && !r.right);
+  const wrong = phase === 'reveal' && !r.right;
+  const correct = wrong ? rightPlace(owner.timeline, song.year) : -1;
   const slot = (i) => {
-    if (!showGhosts) return '';
-    if (placed === i) return `<div class="ghost${phase === 'reveal' ? ' wrong' : ''}" data-ghost><b>${phase === 'reveal' ? '✕' : '?'}</b>${phase === 'placing' && isActive() ? '' : esc(owner.name)}</div>`;
-    const claim = state.claims.find((c) => c.gap === i);
-    if (claim) {
-      const hit = phase === 'reveal' && r.cardTo === claim.playerId;
-      return `<div class="ghost claimed"><b>${phase === 'reveal' ? (hit ? '✓' : '✕') : '!'}</b>${esc(player(claim.playerId)?.name ?? '')}</div>`;
+    if (!['placing', 'claiming'].includes(phase) && !wrong) return '';
+    const label = place(owner.timeline, i);
+    if (i === correct) {
+      const thief = r.cardTo && player(r.cardTo);
+      return `<div class="ghost right" data-ghost><b>${song.year}</b><span>${thief ? `${esc(thief.name)} hatte recht` : 'Hier wäre es richtig'}</span></div>`;
     }
+    if (placed === i) {
+      if (wrong) return `<div class="ghost wrong"><b>✕</b><span>${isActive() ? 'Dein Platz' : `Platz von ${esc(owner.name)}`}</span></div>`;
+      return `<div class="ghost" data-ghost><b>?</b><span>${phase === 'placing' && isActive() ? label : `${esc(owner.name)}: ${label}`}</span></div>`;
+    }
+    const claim = state.claims.find((c) => c.gap === i);
+    if (claim) return `<div class="ghost claimed"><b>${wrong ? '✕' : '!'}</b><span>${esc(player(claim.playerId)?.name ?? '')}</span></div>`;
     if (!choosing) return '';
-    if (phase === 'claiming' && pick === i) return '<div class="ghost claimed" data-ghost><b>!</b>Du</div>';
-    const [before, after] = [owner.timeline[i - 1], owner.timeline[i]];
-    const label = !before ? `Vor ${after?.year}` : !after ? `Nach ${before.year}` : `Zwischen ${before.year} und ${after.year}`;
-    return `<button class="gap" data-act="gap" data-gap="${i}" data-focus="gap${i}" aria-label="${label}">+</button>`;
+    if (phase === 'claiming' && pick === i) return `<div class="ghost claimed" data-ghost><b>!</b><span>Du: ${label}</span></div>`;
+    return `<button class="gap" data-act="gap" data-gap="${i}" data-focus="gap${i}">${label}</button>`;
   };
-  $('trackname').textContent = owner.id === me.id ? 'Dein Zeitstrahl' : `Zeitstrahl von ${owner.name}`;
+  $('trackname').textContent = `${owner.id === me.id ? 'Deine Karten' : `Karten von ${owner.name}`}${owner.timeline.length > 1 ? ', von alt nach neu' : ''}`;
   const fresh = phase === 'reveal' ? song?.key : null;
   const changed = html('strip', owner.timeline.map((s, i) => slot(i) + cardHtml(s, s.key === fresh)).join('') + slot(owner.timeline.length));
   if (changed) {
     const target = $('strip').querySelector('[data-ghost], .new');
     const strip = $('strip');
-    if (target) strip.scrollTo({ left: target.offsetLeft - strip.offsetLeft - (strip.clientWidth - target.clientWidth) / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    const smooth = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    if (target && getComputedStyle(strip).flexDirection === 'column') target.scrollIntoView({ block: 'nearest', behavior: smooth });
+    else if (target) strip.scrollTo({ left: target.offsetLeft - strip.offsetLeft - (strip.clientWidth - target.clientWidth) / 2, behavior: smooth });
   }
   const mine = player(me.id);
-  html('mine', mine && owner.id !== me.id ? `<h2>Dein Zeitstrahl</h2><div class="strip">${mine.timeline.map((s) => cardHtml(s, s.key === fresh)).join('')}</div>` : '');
+  html('mine', mine && owner.id !== me.id ? `<h2>Deine Karten</h2><div class="strip">${mine.timeline.map((s) => cardHtml(s, s.key === fresh)).join('')}</div>` : '');
 }
 
 function renderActions() {
@@ -276,19 +343,22 @@ function renderActions() {
   const btn = (act, label, main, disabled) => `<button class="btn${main ? ' main' : ''}" data-act="${act}" data-focus="${act}"${disabled ? ' disabled' : ''}>${label}</button>`;
   let out = '';
   if (phase === 'placing' && isActive()) {
-    out = btn('place', 'Karte legen', true, pick === null)
-      + btn('skipSong', 'Anderer Song <span class="cost">(1 Chip)</span>', false, chips < 1)
-      + btn('buySafe', 'Sicher legen <span class="cost">(3 Chips)</span>', false, chips < 3);
+    out = btn('place', pick === null ? 'Tippe zuerst auf einen Platz' : 'Hier hinlegen', true, pick === null);
+    if (state.settings.mode === 'pro') {
+      out += btn('skipSong', 'Anderer Song <span class="cost">(1 Chip)</span>', false, chips < 1)
+        + btn('buySafe', 'Karte sicher bekommen <span class="cost">(3 Chips)</span>', false, chips < 3);
+    }
   } else if (phase === 'claiming' && state.waitingFor.includes(me.id)) {
-    out = btn('claim', 'Dagegenhalten', true, pick === null) + btn('pass', 'Passt so');
+    out = btn('pass', `${esc(player(state.activeId).name)} hat recht`) + btn('claim', pick === null ? 'Nein: Platz antippen' : 'Nein, hier ist es richtig', true, pick === null);
   } else if (phase === 'reveal') {
-    out = isActive() || isHost() ? btn('next', state.winnerId ? 'Zum Ergebnis' : 'Nächster Zug', true) : '';
+    const next = nextPlayer();
+    out = btn('next', state.winnerId ? 'Zum Ergebnis' : state.players.length === 1 ? 'Nächster Song' : next.id === me.id ? 'Weiter: Du bist dran' : `Weiter: ${esc(next.name)} ist dran`, true);
   } else if (phase === 'over') {
-    out = isHost() ? btn('lobby', 'Neue Runde', true) : '<p class="soft">Der Host kann eine neue Runde öffnen.</p>';
+    out = isHost() ? btn('lobby', 'Nochmal spielen', true) : `<p class="soft">${esc(player(state.hostId)?.name ?? 'Der Host')} kann ein neues Spiel starten.</p>`;
   } else if (phase === 'loading' && state.error) {
     out = btn('retry', 'Noch einmal versuchen', true);
   }
-  if (isHost() && !isActive() && phase === 'placing') out += btn('skipTurn', 'Zug überspringen');
+  if (isHost() && !isActive() && phase === 'placing') out += btn('skipTurn', `${esc(player(state.activeId).name)} überspringen`);
   html('actions', out);
 }
 
@@ -305,6 +375,7 @@ function renderActions() {
 
 const actions = {
   rules: () => $('rules').showModal(),
+  switchEntry: () => { setEntry(entry === 'create' ? 'code' : 'create'); $(entry === 'code' ? 'code' : 'name').focus(); },
   resume: () => { unlockAudio(); connect(store(localStorage, 'zr-last')); },
   play: () => { if (audio.paused) audio.play().catch(() => toast('Der Song lässt sich nicht abspielen.')); else audio.pause(); },
   mute: () => {
@@ -314,13 +385,13 @@ const actions = {
     render();
   },
   async leave() {
-    if (!confirm('Raum verlassen? Deine Karten gehen dabei verloren.')) return;
+    if (!confirm('Spiel verlassen? Deine Karten gehen dabei verloren.')) return;
     if (await send('leave')) goHome();
   },
   async share() {
     const url = `${location.origin}/?raum=${state.code}`;
     try {
-      if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: 'Zeitrille', text: `Spiel mit im Raum ${state.code}`, url });
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: 'Zeitrille', text: 'Spiel mit mir Zeitrille! Tippe auf den Link und gib deinen Namen ein:', url });
       else { await navigator.clipboard.writeText(url); toast('Link kopiert.'); }
     } catch (e) { if (e.name !== 'AbortError') toast(`Link zum Teilen: ${url}`); }
   },
@@ -330,7 +401,7 @@ const actions = {
     if (state.phase === 'placing') send('aim', { gap: pick });
     render();
   },
-  place: () => send('place', { gap: pick, guess: { title: $('g-title').value, artist: $('g-artist').value } }),
+  place: () => send('place', { gap: pick, guess: { title: $('g-title')?.value, artist: $('g-artist')?.value } }),
   claim: () => send('claim', { gap: pick }),
 };
 
@@ -346,14 +417,14 @@ document.addEventListener('change', (e) => {
   if (key) send('configure', { [key]: key === 'target' ? Number(e.target.value) : e.target.value });
 });
 
+document.addEventListener('toggle', (e) => { if (e.target.matches?.('[data-more]')) moreOpen = e.target.open; }, true);
+
 $('entry').addEventListener('submit', async (e) => {
   e.preventDefault();
   const name = $('name').value.trim();
   const code = $('code').value.trim();
-  // Enter-Taste: mit Code beitreten, ohne Code einen Raum öffnen.
-  const byKey = e.submitter?.value === 'join' && !code && document.activeElement !== e.submitter;
-  const join = e.submitter?.value === 'join' && !byKey;
-  if (join && code.length !== 4) { $('code').focus(); return toast('Der Raumcode hat 4 Buchstaben.'); }
+  const join = entry !== 'create';
+  if (join && code.length !== 4) { $('code').focus(); return toast('Der Code hat 4 Buchstaben.'); }
   unlockAudio();
   store(localStorage, 'zr-name', name);
   try { connect(await post(join ? '/api/join' : '/api/create', { name, code })); } catch (err) {

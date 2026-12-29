@@ -14,21 +14,21 @@
 <main id="home" hidden>
   <div class="home-text">
     <h1>Zeitrille</h1>
-    <p class="lead">Ein Song läuft. War das vor oder nach „Dancing Queen“? Leg ihn an die richtige Stelle in deinem Zeitstrahl.</p>
+    <p class="lead" id="lead"></p>
     <form id="entry" autocomplete="off">
-      <label>Dein Name
+      <label>Wie heißt du?
         <input id="name" maxlength="16" required autocomplete="nickname">
       </label>
-      <div class="entry-join">
-        <label>Raumcode
-          <input id="code" maxlength="4" autocapitalize="characters" spellcheck="false" placeholder="ABCD">
+      <button class="btn main" type="submit" value="create" id="create">Neues Spiel starten</button>
+      <div id="joinbox" class="joinbox" hidden>
+        <label id="codelabel">Code vom Spiel
+          <input id="code" maxlength="4" autocapitalize="characters" spellcheck="false" placeholder="4 Buchstaben">
         </label>
-        <button class="btn" type="submit" value="join">Beitreten</button>
+        <button class="btn main" type="submit" value="join" id="join">Mitspielen</button>
       </div>
-      <button class="btn main" type="submit" value="create" id="create">Neuen Raum öffnen</button>
     </form>
+    <button class="link" data-act="switchEntry" id="switch"></button>
     <p id="resume" hidden></p>
-    <button class="link" data-act="rules">So wird gespielt</button>
   </div>
   <div class="home-art" id="art" aria-hidden="true"></div>
 </main>
@@ -38,15 +38,18 @@
     <span class="brand">Zeitrille</span>
     <span class="code" id="roomcode"></span>
     <span class="spacer"></span>
-    <button class="link" data-act="mute" id="mute"></button>
-    <button class="link" data-act="rules">Regeln</button>
+    <button class="link icon" data-act="mute" id="mute"></button>
+    <button class="link" data-act="rules">Hilfe</button>
     <button class="link" data-act="leave">Verlassen</button>
   </header>
   <main id="lobby" hidden></main>
   <main id="game" hidden>
     <ul id="players" class="players" aria-label="Mitspieler"></ul>
     <section class="stage">
-      <button class="disc" id="disc" data-act="play"></button>
+      <div class="player">
+        <button class="disc" id="disc" data-act="play"></button>
+        <p id="caption"></p>
+      </div>
       <div class="stage-text">
         <div id="status" aria-live="polite"></div>
         <div id="timer" class="timer" hidden><i></i></div>
@@ -63,17 +66,23 @@
 </div>
 
 <dialog id="rules">
-  <h2>So wird gespielt</h2>
+  <h2>So geht’s</h2>
   <ol>
-    <li>Jeder startet mit einer Karte und 2 Chips. Reihum läuft für eine Person ein unbekannter Song.</li>
-    <li>Wer dran ist, wählt die Lücke im eigenen Zeitstrahl, in die der Song passt. Richtig: Die Karte bleibt. Falsch: Sie ist weg.</li>
-    <li>Vor dem Aufdecken können die anderen dagegenhalten. Das kostet einen Chip. Lag die Person am Zug falsch und du richtig, bekommst du die Karte.</li>
-    <li>Wer Titel und Interpret nennt, während er dran ist, verdient einen Chip. Mehr als 5 Chips kann niemand haben.</li>
-    <li>1 Chip tauscht den Song gegen einen anderen. 3 Chips legen ihn sicher an die richtige Stelle.</li>
-    <li>Wer zuerst die vereinbarte Zahl an Karten hat, gewinnt.</li>
+    <li><b>Hören.</b> Wenn du dran bist, läuft ein Song.</li>
+    <li><b>Schätzen.</b> Ist er älter oder neuer als deine Karten? Tippe auf den passenden Platz.</li>
+    <li><b>Aufdecken.</b> Richtig: Du bekommst die Karte. Falsch: Du bekommst nichts. Dann ist die nächste Person dran.</li>
   </ol>
-  <p>Es zählt das Jahr der ersten Veröffentlichung. Bei gleichen Jahren sind beide Seiten richtig.</p>
-  <form method="dialog"><button class="btn main">Verstanden</button></form>
+  <p>Wer zuerst genug Karten hat, gewinnt. Den Titel musst du nicht kennen, es geht nur um das Jahr.</p>
+  <details>
+    <summary>Für Fortgeschrittene: Spiel mit Chips</summary>
+    <ul>
+      <li>Jeder hat am Anfang 2 Chips.</li>
+      <li>Glaubst du, dass jemand falsch liegt? Dann setze 1 Chip auf den richtigen Platz. Hast du recht, bekommst du die Karte.</li>
+      <li>Wer dran ist und Titel und Interpret richtig eintippt, bekommt 1 Chip.</li>
+      <li>1 Chip: anderer Song. 3 Chips: Karte sicher bekommen.</li>
+    </ul>
+  </details>
+  <form method="dialog"><button class="btn main">Alles klar</button></form>
 </dialog>
 <div id="toast" role="alert" hidden></div>
 </body>
