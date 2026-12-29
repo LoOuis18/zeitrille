@@ -34,10 +34,9 @@ function unlockAudio() {
   audio.play().catch(() => {});
 }
 
-/** Sitzen alle zusammen, spielt nur ein Gerät: der Host oder die Person am Zug. Sonst läuft die Musik doppelt. */
+/** Die Musik läuft immer nur auf dem Gerät des Hosts, sonst klingt sie doppelt. */
 const together = () => state.settings.mode === 'together';
-const musicOwner = () => (together() ? state.hostId : state.activeId);
-const hearsMusic = () => Boolean(state) && (state.settings.sound === 'all' || musicOwner() === me.id);
+const hearsMusic = () => Boolean(state) && isHost();
 
 function syncAudio() {
   const wanted = state?.phase === 'over' || !hearsMusic() ? null : state?.clip ?? null;
@@ -52,10 +51,19 @@ for (const e of ['play', 'pause', 'ended']) audio.addEventListener(e, () => rend
 
 // ---------- Verbindung ----------
 
+/** Nach einem Update passt eine noch offene Seite nicht mehr zum Server. Dann lädt sie sich einmal selbst neu. */
+const VERSION = document.querySelector('meta[name=version]').content;
+function refresh(to) {
+  if (store(sessionStorage, 'zr-refreshed') === to) return false;
+  store(sessionStorage, 'zr-refreshed', to);
+  location.reload();
+  return true;
+}
+
 async function post(path, data) {
   const res = await fetch(path, { method: 'POST', body: JSON.stringify(data) });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error ?? 'Der Server antwortet nicht.');
+  if (!res.ok) throw Object.assign(new Error(body.error ?? 'Der Server antwortet nicht.'), { status: res.status });
   return body;
 }
 
@@ -164,6 +172,7 @@ function showHome() {
 }
 
 function update(next) {
+  if (next.version !== VERSION && refresh(next.version)) return;
   const newSong = next.clip !== state?.clip || next.phase !== state?.phase;
   const moved = next.phase !== state?.phase;
   if (next.msLeft !== null) deadline = Date.now() + next.msLeft;
@@ -176,6 +185,7 @@ function update(next) {
 
 const player = (id) => state.players.find((p) => p.id === id);
 const isHost = () => state.hostId === me.id;
+const hostName = () => esc(player(state.hostId)?.name ?? 'der Host');
 const isActive = () => state.activeId === me.id;
 const cards = (n) => (n === 1 ? '1 Karte' : `${n} Karten`);
 const chipDots = (n) => `<span class="chips" role="img" aria-label="${n} Chips">${'<i></i>'.repeat(n)}</span>`;
@@ -188,6 +198,7 @@ function render() {
   $('game').hidden = lobby;
   $('game').dataset.phase = state.phase;
   $('roomcode').textContent = state.code;
+  $('mute').hidden = !isHost();
   $('mute').innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="${muted ? 'M16 9l5 6M21 9l-5 6' : 'M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11'}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
   $('mute').setAttribute('aria-label', muted ? 'Ton einschalten' : 'Ton ausschalten');
   if (lobby) return renderLobby();
@@ -201,7 +212,7 @@ function render() {
 
 const STEPS = {
   together: [['Hören', 'Alle hören denselben Song.'], ['Tippen', 'Alle tippen gleichzeitig: Wo passt er hin?'], ['Punkte', 'Richtig und schnell bringt am meisten.']],
-  easy: [['Hören', 'Bist du dran, läuft ein Song.'], ['Schätzen', 'Ist er älter oder neuer als deine Karten?'], ['Aufdecken', 'Richtig? Dann gehört die Karte dir.']],
+  easy: [['Hören', 'Ein Song läuft.'], ['Schätzen', 'Ist er älter oder neuer als deine Karten?'], ['Aufdecken', 'Richtig? Dann gehört die Karte dir.']],
 };
 const steps = (mode) => `<ol class="steps">${(STEPS[mode] ?? STEPS.easy).map(([t, d]) => `<li><b>${t}</b>${d}</li>`).join('')}</ol>`;
 const POINTS = '<ul class="points"><li><b>100</b> richtiger Platz</li><li><b>bis +50</b> schnell getippt</li><li><b>40</b> knapp daneben</li></ul>';
@@ -214,17 +225,16 @@ function renderLobby() {
     ? '<p class="hint">Dieser Link geht nur auf diesem Computer. Öffne die Seite über die WLAN-Adresse aus dem Terminal, damit andere mitspielen können.</p>' : '';
   const start = isHost()
     ? `<button class="btn main big" data-act="start" data-focus="start">${players.length > 1 ? 'Los geht’s' : 'Allein spielen'}</button>
-       <div class="settings">${select('sound', 'Wo spielt ihr?', [['active', 'Wir sitzen zusammen'], ['all', 'Jeder woanders']])}
-       <p class="hint">${s.sound === 'all' ? 'Die Musik läuft auf allen Handys.' : together() ? 'Die Musik läuft nur auf deinem Handy. Mach es laut.' : 'Die Musik läuft nur auf dem Handy der Person, die dran ist.'}</p>
+       <div class="settings"><p class="hint">Die Musik läuft nur auf diesem Gerät. Mach es laut.</p>
        <details data-more${moreOpen ? ' open' : ''}><summary>Mehr Einstellungen</summary>
        ${select('filter', 'Welche Musik?', Object.entries(FILTER_NAMES))}
        ${together() ? select('rounds', 'Wie viele Songs?', [[5, '5 (kurz)'], [10, '10'], [15, '15 (lang)']]) : select('target', 'Wie viele Karten braucht man zum Gewinnen?', [[5, '5 (kurz)'], [7, '7'], [10, '10 (lang)'], [15, '15 (sehr lang)']])}
        ${select('mode', 'Spielart', [['together', 'Alle gleichzeitig'], ['easy', 'Nacheinander'], ['pro', 'Nacheinander mit Chips (schwer)']])}</details></div>`
-    : `<p class="waiting">Warte kurz. ${esc(player(state.hostId)?.name ?? 'Der Host')} startet gleich das Spiel.</p>`;
-  html('lobby', `<section class="how"><h2>So geht’s</h2>${steps(s.mode)}${together() ? `${POINTS}<p>Nach ${s.rounds} Songs gewinnt, wer die meisten Punkte hat. Der letzte Song zählt doppelt.</p>` : `<p>Wer zuerst ${s.target} Karten hat, gewinnt.</p>`}</section>
-    <section><h2>Wer spielt mit?</h2><ul class="people">${people}</ul>
-    <button class="btn" data-act="share" data-focus="share">Freunde einladen</button><p class="hint">Oder sag ihnen den Code: <b class="inline-code">${state.code}</b></p>${local}</section>
-    <section>${start}</section>`);
+    : `<h2>Du bist dabei!</h2><p class="waiting">Warte kurz, ${hostName()} startet gleich das Spiel. Du musst nichts tippen.</p><p class="hint">Die Musik läuft bei ${hostName()}.</p>`;
+  const how = `<section class="how"><h2>So geht’s</h2>${steps(s.mode)}${together() ? `${POINTS}<p>Nach ${s.rounds} Songs gewinnt, wer die meisten Punkte hat. Der letzte Song zählt doppelt.</p>` : `<p>Wer zuerst ${s.target} Karten hat, gewinnt.</p>`}</section>`;
+  const who = `<section><h2>Wer spielt mit?</h2><ul class="people">${people}</ul>
+    <button class="btn" data-act="share" data-focus="share">Freunde einladen</button><p class="hint">Oder sag ihnen den Code: <b class="inline-code">${state.code}</b></p>${local}</section>`;
+  html('lobby', isHost() ? `${who}<section>${start}</section>${how}` : `<section>${start}</section>${who}${how}`);
 }
 
 const ranked = () => [...state.players].sort((x, y) => y.points - x.points);
@@ -291,7 +301,7 @@ function renderTogether() {
     const others = state.waitingFor.filter((id) => id !== me.id).map((id) => esc(player(id).name));
     const done = state.answered.includes(me.id);
     const only = table.length === 1 ? table[0].year : null;
-    const where = hearsMusic() ? '' : ` Die Musik läuft bei ${esc(player(musicOwner())?.name ?? '')}.`;
+    const where = hearsMusic() ? '' : ` Die Musik läuft bei ${hostName()}.`;
     out = `<p class="turn">${counter}</p>${done
       ? `<h2>Getippt!</h2><p>${others.length ? `Warte auf ${others.join(', ')}. So lange kannst du noch wechseln.` : 'Gleich wird aufgedeckt.'}</p>`
       : `<h2>${only ? `Älter oder neuer als ${only}?` : 'Aus welchem Jahr?'}</h2><p>Tippe schnell auf den Platz.${where}</p>`}`;
@@ -347,7 +357,7 @@ function renderStatus() {
         : only ? 'Hör kurz zu und tippe dann auf „Älter“ oder „Neuer“.' : 'Hör kurz zu und tippe dann auf den passenden Platz.';
       out = `<p class="turn">Du bist dran!</p><h2>${only ? `Ist der Song älter oder neuer als ${only}?` : 'Wann kam dieser Song raus?'}</h2><p>${hint}</p>`;
     } else {
-      out = `<h2>${name} ist dran</h2><p>Du musst gerade nichts tun. ${hearsMusic() ? 'Hör mit und rate im Kopf.' : `Die Musik läuft bei ${name}.`}</p>`;
+      out = `<h2>${name} ist dran</h2><p>Du musst gerade nichts tun. ${hearsMusic() ? 'Hör mit und rate im Kopf.' : `Die Musik läuft bei ${hostName()}.`}</p>`;
     }
   } else if (phase === 'claiming') {
     out = state.waitingFor.includes(me.id)
@@ -506,18 +516,42 @@ document.addEventListener('change', (e) => {
 
 document.addEventListener('toggle', (e) => { if (e.target.matches?.('[data-more]')) moreOpen = e.target.open; }, true);
 
+function formError(message, field) {
+  $('formerror').textContent = message ?? '';
+  $('formerror').hidden = !message;
+  if (field) $(field).focus();
+}
+$('entry').addEventListener('input', () => formError());
+
+let entering = false;
 $('entry').addEventListener('submit', async (e) => {
   e.preventDefault();
+  if (entering) return;
   const name = $('name').value.trim();
   const code = $('code').value.trim();
   const join = entry !== 'create';
-  if (join && code.length !== 4) { $('code').focus(); return toast('Der Code hat 4 Buchstaben.'); }
-  unlockAudio();
+  if (!name) return formError('Gib zuerst deinen Namen ein.', 'name');
+  if (join && code.length !== 4) return formError('Der Code hat 4 Buchstaben.', 'code');
+  formError();
+  if (!join) unlockAudio();
+  document.activeElement?.blur(); // Tastatur zu
   store(localStorage, 'zr-name', name);
-  try { connect(await post(join ? '/api/join' : '/api/create', { name, code })); } catch (err) {
-    toast(err instanceof TypeError ? 'Keine Verbindung zum Server.' : err.message);
+  // Sofort zeigen, dass der Tipp ankam. Der kostenlose Server braucht nach einer Pause bis zu einer Minute.
+  const button = $(join ? 'join' : 'create');
+  const label = button.textContent;
+  entering = true;
+  button.textContent = 'Moment …';
+  const slow = setTimeout(() => { button.textContent = 'Der Server wacht auf …'; }, 3000);
+  try { connect(await post(join ? '/api/join' : '/api/create', { name, code, v: VERSION })); } catch (err) {
+    if (err.status !== 409 || !refresh('409')) formError(err instanceof TypeError ? 'Keine Verbindung zum Server.' : err.message);
+  } finally {
+    clearTimeout(slow);
+    button.textContent = label;
+    entering = false;
   }
 });
 
 const saved = store(sessionStorage, 'zr-me');
-if (saved) connect(saved); else showHome();
+const link = new URLSearchParams(location.search).get('raum')?.toUpperCase();
+// Ein neuer Einladungslink zählt mehr als ein altes Spiel in diesem Tab.
+if (saved && (!link || link === saved.code)) connect(saved); else showHome();

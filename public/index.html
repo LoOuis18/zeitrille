@@ -5,20 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#12352c">
 <meta name="description" content="Songs hören und in den eigenen Zeitstrahl einordnen. Online mit Freunden, jeder am eigenen Gerät.">
+<meta name="version" content="%VERSION%">
 <title>Zeitrille</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css">
-<script src="/app.js" type="module"></script>
+<link rel="stylesheet" href="/style.css?v=%VERSION%">
+<script src="/app.js?v=%VERSION%" type="module"></script>
 </head>
 <body>
 <main id="home" hidden>
   <div class="home-text">
     <h1>Zeitrille</h1>
     <p class="lead" id="lead"></p>
-    <form id="entry" autocomplete="off">
+    <form id="entry" autocomplete="off" novalidate>
       <label>Wie heißt du?
-        <input id="name" maxlength="16" required autocomplete="nickname">
+        <input id="name" maxlength="16" required autocomplete="nickname" aria-describedby="formerror">
       </label>
+      <p id="formerror" class="bad" role="alert" hidden></p>
       <button class="btn main" type="submit" value="create" id="create">Neues Spiel starten</button>
       <div id="joinbox" class="joinbox" hidden>
         <label id="codelabel">Code vom Spiel
@@ -68,7 +70,7 @@
 <dialog id="rules">
   <h2>So geht’s</h2>
   <ol>
-    <li><b>Hören.</b> Alle hören denselben Song.</li>
+    <li><b>Hören.</b> Alle hören denselben Song. Er läuft nur auf dem Gerät, das das Spiel gestartet hat.</li>
     <li><b>Tippen.</b> Alle tippen gleichzeitig: Ist er älter oder neuer als die Karten? Ihr habt 30 Sekunden.</li>
     <li><b>Punkte.</b> Danach seht ihr das Jahr und wer wie viele Punkte bekommt.</li>
   </ol>

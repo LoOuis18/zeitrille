@@ -21,13 +21,12 @@ body { margin: 0; min-height: 100dvh; background: var(--table); color: var(--cha
 h1, h2, p, ul, ol { margin: 0; }
 h1, h2 { font-family: var(--display); font-weight: 700; line-height: 1.05; text-wrap: balance; }
 button, input, select { font: inherit; color: inherit; }
-button { cursor: pointer; }
+button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button:active:not(:disabled) { filter: brightness(.82); }
 :focus-visible { outline: 3px solid var(--lamp); outline-offset: 3px; }
 
 .btn { min-height: 48px; padding: 0 20px; border: 1.5px solid var(--chalk-soft); border-radius: 8px; background: none; font-weight: 600; white-space: nowrap; }
-.btn:hover { background: var(--table-raised); }
 .btn.main { background: var(--lamp); border-color: var(--lamp); color: var(--ink); }
-.btn.main:hover { background: #ffdd80; }
 .btn:disabled { opacity: .45; cursor: default; background: none; color: var(--chalk); border-color: var(--line); }
 .link { min-height: 44px; padding: 0 6px; border: 0; background: none; color: var(--chalk-soft); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--line); }
 .link:hover { color: var(--chalk); text-decoration-color: currentColor; }
@@ -107,7 +106,6 @@ input::placeholder { color: #7f9c8e; }
 .card.new { animation: drop .5s cubic-bezier(.2, 1.3, .4, 1); box-shadow: 0 0 0 3px var(--table), 0 0 0 6px var(--chalk); margin: 0 6px; }
 @keyframes drop { from { transform: translateY(-28px); opacity: 0; } }
 .gap { flex: 0 0 112px; min-height: 156px; padding: 8px; border: 2px dashed var(--lamp); border-radius: 6px; background: none; font-weight: 600; line-height: 1.25; color: var(--lamp); }
-.gap:hover { background: var(--table-raised); }
 .ghost { flex: 0 0 124px; height: 156px; padding: 8px; border: 3px solid var(--chalk); border-radius: 6px; background: var(--table-deep); color: var(--chalk); display: grid; place-content: center; text-align: center; font-weight: 600; font-size: .86rem; overflow-wrap: anywhere; }
 .ghost b { font: 700 2.8rem/1 var(--display); }
 .ghost.claimed { border-color: var(--lamp); }
@@ -151,17 +149,15 @@ dialog .btn { margin-top: 20px; }
 #lobby .settings .hint { margin: -8px 0 0; }
 #lobby .people { margin-bottom: 16px; }
 .how { grid-column: 1 / -1; }
-.steps { list-style: none; counter-reset: step; padding: 0; margin: 16px 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.steps li { counter-increment: step; padding: 14px 16px 16px; border-radius: 8px; color: var(--ink); line-height: 1.35; }
-.steps li:nth-child(1) { background: var(--d1950); } .steps li:nth-child(2) { background: var(--d1980); } .steps li:nth-child(3) { background: var(--d2010); }
-.steps b { display: block; font: 700 1.5rem var(--display); }
+.steps { list-style: none; counter-reset: step; padding: 0; margin: 16px 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 28px; }
+.steps li { counter-increment: step; line-height: 1.4; }
+.steps b { display: block; font: 700 1.3rem var(--display); color: var(--lamp); }
 .steps b::before { content: counter(step) ". "; }
 details label { margin-top: 14px; }
 summary { min-height: 44px; display: list-item; align-content: center; cursor: pointer; font-weight: 600; }
 dialog ul { padding-left: 1.2em; margin: 4px 0 0; display: grid; gap: 6px; }
 
 .gap.chosen { border: 3px solid var(--lamp); background: var(--lamp); color: var(--ink); }
-.gap.chosen:hover { background: var(--lamp); }
 .close { color: var(--lamp); }
 .points { list-style: none; padding: 0; margin: 0 0 14px; display: flex; flex-wrap: wrap; gap: 6px 24px; }
 .points b { font: 700 1.25rem var(--display); color: var(--lamp); }
@@ -177,7 +173,7 @@ dialog ul { padding-left: 1.2em; margin: 4px 0 0; display: grid; gap: 6px; }
   .home-art svg { width: 620px; height: 620px; top: auto; bottom: 20px; left: 50%; transform: translateX(-50%); }
   .home-text { justify-self: center; padding-top: 8px; }
   .lead { font-size: 1.08rem; margin-bottom: 24px; }
-  #lobby { grid-template-columns: minmax(0, 1fr); gap: 28px; padding-top: 24px; }
+  #lobby { grid-template-columns: minmax(0, 1fr); gap: 28px; padding: 20px 18px 140px; }
   .bar { flex-wrap: wrap; column-gap: 10px; }
   .brand { display: none; }
   #game { gap: 18px; padding-bottom: 110px; }
@@ -213,11 +209,18 @@ dialog ul { padding-left: 1.2em; margin: 4px 0 0; display: grid; gap: 6px; }
   #game[data-phase="guessing"] #strip > .card { min-height: 40px; padding: 3px 14px; }
   #game[data-phase="guessing"] #strip > .card strong { font-size: 1.6rem; }
   .steps { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .steps li { display: grid; grid-template-columns: 132px 1fr; column-gap: 12px; align-items: center; padding: 10px 14px; }
+  .steps li { display: grid; grid-template-columns: 104px 1fr; column-gap: 12px; align-items: baseline; }
   .stage h2 { font-size: 1.75rem; }
   .actions { position: fixed; z-index: 3; inset: auto 0 0; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); background: var(--table-deep); }
   .actions .btn { flex: 1 1 auto; padding: 0 12px; }
 }
+/* Nur mit Maus: Am Handy bliebe der Hover-Zustand nach dem Tippen hängen. */
+@media (hover: hover) {
+  .btn:not(.main, :disabled):hover, .gap:not(.chosen):hover { background: var(--table-raised); }
+  .btn.main:not(:disabled):hover { background: #ffdd80; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+#formerror { color: var(--bad); font-weight: 600; }
