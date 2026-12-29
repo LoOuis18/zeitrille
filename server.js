@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { networkInterfaces } from 'node:os';
-import { Game, RuleError } from './game.js';
+import { GUESS_MS, Game, RuleError } from './game.js';
 import { findTrack, loadSongs } from './lib.js';
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -63,6 +63,26 @@ function dropClips(room) {
   room.upcoming = null;
 }
 
+/** Deckt nach Ablauf der Zeit auf, falls noch nicht alle entschieden haben. */
+function startTimer(room, ms) {
+  const { game } = room;
+  const { phase } = game;
+  clearTimeout(room.timer);
+  room.limit = ms;
+  room.deadline = Date.now() + ms;
+  room.timer = setTimeout(() => {
+    if (game.phase !== phase) return;
+    game.reveal();
+    broadcast(room);
+  }, ms);
+}
+
+/** Wenn niemand mehr überlegt (auch weil jemand gegangen ist), wird sofort aufgedeckt. */
+function revealIfDone(game) {
+  const open = { claiming: () => game.openClaimers(), guessing: () => game.undecided() }[game.phase];
+  if (open && !open().length) game.reveal();
+}
+
 async function loadSong(room) {
   const run = (room.run = {});
   clearTimeout(room.timer);
@@ -84,6 +104,10 @@ async function loadSong(room) {
   } else {
     room.clip = next.clip;
     room.game.beginSong(next.song);
+    if (room.game.phase === 'guessing') {
+      room.songAt = Date.now();
+      startTimer(room, GUESS_MS);
+    }
     room.upcoming = prepare(room);
     room.upcoming.catch(() => { room.upcoming = null; });
   }
@@ -124,8 +148,8 @@ function broadcast(room) {
     ...room.game.view(),
     code: room.code,
     clip: room.game.phase === 'loading' ? null : room.clip,
-    msLeft: room.game.phase === 'claiming' ? Math.max(0, room.deadline - Date.now()) : null,
-    claimMs: CLAIM_MS,
+    msLeft: ['claiming', 'guessing'].includes(room.game.phase) ? Math.max(0, room.deadline - Date.now()) : null,
+    limitMs: room.limit,
     error: room.error,
   };
   const message = `data: ${JSON.stringify(state)}\n\n`;
@@ -145,8 +169,8 @@ function removeMember(room, playerId) {
     if (game.winnerId) return game.finish();
     game.nextTurn();
     loadSong(room);
-  } else if (game.phase === 'claiming' && !game.openClaimers().length) {
-    game.reveal();
+  } else {
+    revealIfDone(game);
   }
 }
 
@@ -159,29 +183,22 @@ function act(room, playerId, body) {
     case 'aim': game.setAim(playerId, body.gap); break;
     case 'place':
       game.place(playerId, body.gap, body.guess);
-      if (game.phase === 'claiming') {
-        room.deadline = Date.now() + CLAIM_MS;
-        clearTimeout(room.timer);
-        room.timer = setTimeout(() => {
-          if (game.phase !== 'claiming') return;
-          game.reveal();
-          broadcast(room);
-        }, CLAIM_MS);
-      }
+      if (game.phase === 'claiming') startTimer(room, CLAIM_MS);
       break;
+    case 'answer': game.answer(playerId, body.gap, Date.now() - room.songAt); break;
     case 'claim': game.claim(playerId, body.gap); break;
     case 'pass': game.pass(playerId); break;
     case 'skipSong': game.skipSong(playerId); return loadSong(room);
     case 'buySafe': game.buySafe(playerId); break;
     case 'next':
       if (game.phase !== 'reveal') return;
-      if (game.winnerId) { game.finish(); break; }
+      if (game.winnerId || game.lastRound) { game.finish(); break; }
       game.nextTurn();
       return loadSong(room);
     case 'retry': if (game.phase === 'loading' && room.error) return loadSong(room); return;
     case 'skipTurn':
       host();
-      if (!['placing', 'loading'].includes(game.phase)) return;
+      if (game.together || !['placing', 'loading'].includes(game.phase)) return;
       game.nextTurn();
       return loadSong(room);
     case 'lobby': host(); if (game.phase !== 'over') return; dropClips(room); game.backToLobby(); break;
@@ -189,7 +206,7 @@ function act(room, playerId, body) {
     case 'leave': removeMember(room, playerId); break;
     default: throw new RuleError('Unbekannte Aktion.');
   }
-  if (game.phase !== 'claiming') clearTimeout(room.timer);
+  if (!['claiming', 'guessing'].includes(game.phase)) clearTimeout(room.timer);
   broadcast(room);
 }
 
@@ -209,7 +226,7 @@ function openStream(req, res, room, member) {
       player.online = false;
       const substitute = game.players.find((p) => p.online);
       if (game.hostId === player.id && substitute) game.hostId = substitute.id;
-      if (game.phase === 'claiming' && !game.openClaimers().length) game.reveal();
+      revealIfDone(game);
       broadcast(room);
     }, 5000);
   });

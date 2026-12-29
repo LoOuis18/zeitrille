@@ -7,6 +7,11 @@ export const START_CHIPS = 2;
 export const SKIP_COST = 1;
 export const SAFE_COST = 3;
 
+// Alle tippen gleichzeitig: Punkte und Zeitlimit.
+export const GUESS_MS = 30_000;
+export const POINTS = { right: 100, speed: 50, near: 40 };
+const TABLE_MAX = 4; // Mehr Karten passen am Handy nicht auf einen Blick.
+
 export const FILTERS = {
   mix: () => true,
   de: (s) => s.de,
@@ -73,9 +78,10 @@ export class Game {
     this.songs = songs;
     this.players = [];
     this.hostId = null;
-    // mode: 'easy' = nur einordnen, 'pro' = mit Chips. sound: 'active' = Musik nur bei der Person am Zug.
-    this.settings = { target: 5, filter: 'mix', mode: 'easy', sound: 'active' };
-    this.phase = 'lobby'; // lobby → loading → placing → claiming → reveal → … → over
+    // mode: 'together' = alle gleichzeitig, 'easy' = nacheinander, 'pro' = nacheinander mit Chips.
+    // sound: 'active' = Musik nur auf einem Gerät (Host oder Person am Zug), 'all' = auf allen.
+    this.settings = { target: 5, rounds: 10, filter: 'mix', mode: 'together', sound: 'active' };
+    this.phase = 'lobby'; // lobby → loading → guessing | placing → claiming → reveal → … → over
     this.reset();
   }
 
@@ -90,7 +96,14 @@ export class Game {
     this.passed = new Set();
     this.result = null;
     this.winnerId = null;
+    this.table = []; // gemeinsame Kartenreihe
+    this.round = 0;
+    this.answers = new Map();
+    for (const p of this.players) p.points = 0;
   }
+
+  get together() { return this.settings.mode === 'together'; }
+  get lastRound() { return this.together && this.round >= this.settings.rounds; }
 
   player(id) { return this.players.find((p) => p.id === id); }
   get active() { return this.player(this.activeId); }
@@ -101,8 +114,8 @@ export class Game {
     const clean = String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 16);
     need(clean, 'Gib einen Namen ein.');
     need(!this.players.some((p) => p.name.toLowerCase() === clean.toLowerCase()), 'Diesen Namen gibt es im Raum schon.');
-    const player = { id, name: clean, timeline: [], chips: START_CHIPS, online: false };
-    if (this.phase !== 'lobby') this.deal(player);
+    const player = { id, name: clean, timeline: [], chips: START_CHIPS, points: 0, online: false };
+    if (this.phase !== 'lobby' && !this.together) this.deal(player);
     this.players.push(player);
     this.hostId ??= id;
     return player;
@@ -128,18 +141,19 @@ export class Game {
 
   draw() {
     if (!this.deck.length) {
-      const used = new Set(this.players.flatMap((p) => p.timeline.map((s) => s.key)));
+      const used = new Set([...this.table, ...this.players.flatMap((p) => p.timeline)].map((s) => s.key));
       if (this.song) used.add(this.song.key);
       this.deck = shuffle(this.songs.filter((s) => FILTERS[this.settings.filter](s) && !used.has(s.key)));
     }
     return this.deck.pop() ?? null;
   }
 
-  configure({ target, filter, mode, sound }) {
+  configure({ target, rounds, filter, mode, sound }) {
     need(this.phase === 'lobby', 'Das geht nur vor dem Start.');
     if ([5, 7, 10, 15].includes(target)) this.settings.target = target;
     if (Object.hasOwn(FILTERS, filter)) this.settings.filter = filter;
-    if (['easy', 'pro'].includes(mode)) this.settings.mode = mode;
+    if ([5, 10, 15].includes(rounds)) this.settings.rounds = rounds;
+    if (['together', 'easy', 'pro'].includes(mode)) this.settings.mode = mode;
     if (['active', 'all'].includes(sound)) this.settings.sound = sound;
   }
 
@@ -151,19 +165,76 @@ export class Game {
       p.timeline = [];
       p.chips = START_CHIPS;
     }
+    this.phase = 'loading';
+    if (this.together) {
+      this.round = 1;
+      const first = this.draw();
+      if (first) this.table.push(first);
+      return;
+    }
     for (const p of this.players) this.deal(p);
     this.activeId = this.players[Math.floor(Math.random() * this.players.length)].id;
+  }
+
+  /** Nächste Runde: Der aufgedeckte Song kommt in die gemeinsame Reihe. */
+  nextRound() {
+    insert(this.table, this.song);
+    if (this.table.length > TABLE_MAX) {
+      // Die Karte weglassen, die am wenigsten fehlt: die mit den engsten Nachbarn.
+      let drop = 0;
+      let smallest = Infinity;
+      for (let i = 1; i < this.table.length - 1; i++) {
+        const span = this.table[i + 1].year - this.table[i - 1].year;
+        if (span < smallest) [drop, smallest] = [i, span];
+      }
+      this.table.splice(drop, 1);
+    }
+    this.round++;
     this.phase = 'loading';
   }
 
   nextTurn() {
+    if (this.together) return this.nextRound();
     const i = this.players.findIndex((p) => p.id === this.activeId);
     this.activeId = this.players[(i + 1) % this.players.length].id;
     this.phase = 'loading';
   }
 
   beginSong(song) {
-    Object.assign(this, { song, gap: null, aim: null, guess: null, claims: [], passed: new Set(), result: null, phase: 'placing' });
+    Object.assign(this, { song, gap: null, aim: null, guess: null, claims: [], passed: new Set(), answers: new Map(), result: null, phase: this.together ? 'guessing' : 'placing' });
+  }
+
+  /** Tipp abgeben. Solange noch jemand überlegt, darf man wechseln, dann zählt die spätere Zeit. */
+  answer(id, gap, ms) {
+    need(this.phase === 'guessing', 'Zu spät, der Song ist schon aufgedeckt.');
+    need(this.player(id), 'Du bist nicht in diesem Spiel.');
+    need(Number.isInteger(gap) && gap >= 0 && gap <= this.table.length, 'Diesen Platz gibt es nicht.');
+    this.answers.set(id, { gap, ms });
+    if (!this.undecided().length) this.reveal();
+  }
+
+  undecided() {
+    return this.players.filter((p) => p.online && !this.answers.has(p.id));
+  }
+
+  score() {
+    const { table, song } = this;
+    const right = (gap) => fits(table, gap, song.year);
+    const factor = this.lastRound ? 2 : 1;
+    const scores = {};
+    for (const p of this.players) {
+      const a = this.answers.get(p.id);
+      const hit = Boolean(a) && right(a.gap);
+      // Bei nur zwei oder drei Plätzen wäre "knapp daneben" geschenkt.
+      const near = Boolean(a) && !hit && table.length >= 3 && (right(a.gap - 1) || right(a.gap + 1));
+      const left = a ? Math.min(1, Math.max(0, (GUESS_MS - a.ms) / (GUESS_MS - 3000))) : 0;
+      const speed = hit ? Math.round((left * POINTS.speed) / 5) * 5 : 0;
+      const points = ((hit ? POINTS.right : near ? POINTS.near : 0) + speed) * factor;
+      p.points += points;
+      scores[p.id] = { gap: a?.gap ?? null, right: hit, near, speed: speed * factor, points };
+    }
+    this.result = { scores, double: factor === 2 };
+    this.phase = 'reveal';
   }
 
   requireActive(id) {
@@ -232,6 +303,7 @@ export class Game {
 
   reveal(safe = false) {
     if (this.phase === 'reveal') return;
+    if (this.together) return this.score();
     const { active, song } = this;
     const right = safe || fits(active.timeline, this.gap, song.year);
     const thief = right ? null : this.claims.find((c) => fits(active.timeline, c.gap, song.year));
@@ -246,6 +318,10 @@ export class Game {
 
   finish() {
     this.phase = 'over';
+    if (this.together) {
+      this.winnerId = [...this.players].sort((a, b) => b.points - a.points)[0]?.id ?? null;
+      return;
+    }
     this.winnerId ??= [...this.players].sort((a, b) => b.timeline.length - a.timeline.length || b.chips - a.chips)[0]?.id ?? null;
   }
 
@@ -267,10 +343,14 @@ export class Game {
       hostId: this.hostId,
       activeId: this.activeId,
       settings: this.settings,
-      players: this.players.map((p) => ({ id: p.id, name: p.name, chips: p.chips, online: p.online, timeline: p.timeline.map(card) })),
+      players: this.players.map((p) => ({ id: p.id, name: p.name, chips: p.chips, points: p.points, online: p.online, timeline: p.timeline.map(card) })),
       gap: this.phase === 'placing' ? this.aim : this.gap,
       claims: this.claims,
-      waitingFor: this.phase === 'claiming' ? this.openClaimers().map((p) => p.id) : [],
+      waitingFor: { claiming: () => this.openClaimers(), guessing: () => this.undecided() }[this.phase]?.().map((p) => p.id) ?? [],
+      answered: this.phase === 'guessing' ? [...this.answers.keys()] : [],
+      table: this.table.map(card),
+      round: this.round,
+      lastRound: this.lastRound,
       song: open && this.song ? { ...card(this.song), link: this.song.link } : null,
       result: open ? this.result : null,
       winnerId: open ? this.winnerId : null,

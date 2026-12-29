@@ -26,15 +26,22 @@ Das Spiel braucht einen Anbieter, der dauerhaft laufende Node-Server unterstütz
 
 ## Regeln
 
-1. **Hören:** Wer dran ist, hört einen unbekannten Song.
-2. **Schätzen:** Ist er älter oder neuer als die eigenen Karten? Auf den passenden Platz tippen.
-3. **Aufdecken:** Richtig, dann gehört die Karte dir. Falsch, dann gibt es keine. Danach ist die nächste Person dran.
+1. **Hören:** Alle hören denselben Song.
+2. **Tippen:** Alle tippen gleichzeitig auf den Platz in der Kartenreihe, an den der Song gehört. Dafür sind 30 Sekunden Zeit. Haben alle getippt, wird sofort aufgedeckt.
+3. **Punkte:** Danach sieht jeder das Jahr und die Punkte. Der Song kommt in die Reihe, und es geht weiter.
 
-Wer zuerst 5 Karten hat, gewinnt. Unter „Mehr Einstellungen“ gehen auch 7, 10 oder 15.
+| Tipp | Punkte |
+| --- | --- |
+| Richtiger Platz | 100 |
+| Schnell und richtig | bis zu 50 extra |
+| Einen Platz daneben (ab 3 Karten in der Reihe) | 40 |
+| Letzter Song | alles doppelt |
 
-**Wo spielt ihr?** Sitzt ihr zusammen, läuft die Musik nur auf dem Handy der Person, die dran ist. Seid ihr an verschiedenen Orten, läuft sie überall.
+Nach 10 Songs gewinnt, wer die meisten Punkte hat. Unter „Mehr Einstellungen“ gehen auch 5 oder 15 Songs. Die Reihe zeigt höchstens 4 Karten.
 
-**Mit Chips (für Fortgeschrittene):** Jeder startet mit 2 Chips. Glaubst du, dass jemand falsch liegt, setzt du 1 Chip auf den richtigen Platz und bekommst die Karte, wenn du recht hast. Titel und Interpret richtig eintippen bringt 1 Chip (höchstens 5). 1 Chip tauscht den Song, 3 Chips sichern die Karte.
+**Wo spielt ihr?** Sitzt ihr zusammen, läuft die Musik nur auf dem Handy, das das Spiel gestartet hat. Seid ihr an verschiedenen Orten, läuft sie überall.
+
+**Andere Spielarten:** „Nacheinander“ (jeder sammelt eigene Karten) und „Nacheinander mit Chips“ stehen ebenfalls unter „Mehr Einstellungen“.
 
 Es zählt das Jahr der ersten Veröffentlichung. Bei gleichen Jahren sind beide Seiten richtig.
 
