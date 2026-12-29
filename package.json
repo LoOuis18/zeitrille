@@ -1,0 +1,13 @@
+{
+  "name": "zeitrille",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Online-Musikspiel: Songs hören und in den eigenen Zeitstrahl einordnen",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test",
+    "songs": "node scripts/fetch-previews.js"
+  }
+}
