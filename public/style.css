@@ -160,6 +160,17 @@ details label { margin-top: 14px; }
 summary { min-height: 44px; display: list-item; align-content: center; cursor: pointer; font-weight: 600; }
 dialog ul { padding-left: 1.2em; margin: 4px 0 0; display: grid; gap: 6px; }
 
+.gap.chosen { border: 3px solid var(--lamp); background: var(--lamp); color: var(--ink); }
+.gap.chosen:hover { background: var(--lamp); }
+.close { color: var(--lamp); }
+.points { list-style: none; padding: 0; margin: 0 0 14px; display: flex; flex-wrap: wrap; gap: 6px 24px; }
+.points b { font: 700 1.25rem var(--display); color: var(--lamp); }
+.ranking li { align-items: baseline; font-size: 1.1rem; }
+.ranking .me { font-weight: 700; }
+.ranking small { font-weight: 400; color: var(--chalk-soft); margin-left: 6px; }
+.ranking .total { min-width: 3.2em; text-align: right; font: 700 1.35rem var(--display); font-variant-numeric: tabular-nums; }
+#trackname:empty { display: none; }
+
 @media (max-width: 760px) {
   #home { grid-template-columns: minmax(0, 1fr); grid-template-rows: 200px auto; align-items: start; }
   .home-art { order: -1; min-height: 0; }
@@ -175,6 +186,7 @@ dialog ul { padding-left: 1.2em; margin: 4px 0 0; display: grid; gap: 6px; }
   #status { align-self: center; }
   .timer, #guess { grid-column: 1 / -1; width: 100%; margin-top: 0; }
   #guess:empty { display: none; }
+  .ranking { margin-top: 0; }
   .guess { margin-top: 0; }
   /* Am Handy stehen die Karten untereinander: oben alt, unten neu. */
   #strip { flex-direction: column; overflow: visible; gap: 8px; }
@@ -188,6 +200,18 @@ dialog ul { padding-left: 1.2em; margin: 4px 0 0; display: grid; gap: 6px; }
   #strip .gap { font-size: 1.05rem; }
   #strip .ghost { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 1.05rem; }
   #strip .ghost b { font-size: 1.8rem; }
+  /* Beim gemeinsamen Tippen zählt Tempo: Alles muss ohne Scrollen sichtbar sein. */
+  #game[data-phase="guessing"] { gap: 10px; padding: 10px 14px 16px; }
+  #game[data-phase="guessing"] .stage { grid-template-columns: 84px minmax(0, 1fr); gap: 10px 14px; }
+  #game[data-phase="guessing"] .stage h2 { font-size: 1.5rem; }
+  #game[data-phase="guessing"] #status p { margin-top: 4px; font-size: .95rem; line-height: 1.35; }
+  #game[data-phase="guessing"] #caption { margin-top: 4px; font-size: .8rem; line-height: 1.2; min-height: 0; }
+  #game[data-phase="guessing"] #trackname { display: none; }
+  #game[data-phase="guessing"] #strip { gap: 5px; padding: 0 4px; }
+  #game[data-phase="guessing"] #caption:not(.call) { display: none; }
+  #game[data-phase="guessing"] #strip > .gap { min-height: 44px; padding: 4px 8px; }
+  #game[data-phase="guessing"] #strip > .card { min-height: 40px; padding: 3px 14px; }
+  #game[data-phase="guessing"] #strip > .card strong { font-size: 1.6rem; }
   .steps { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .steps li { display: grid; grid-template-columns: 132px 1fr; column-gap: 12px; align-items: center; padding: 10px 14px; }
   .stage h2 { font-size: 1.75rem; }
