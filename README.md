@@ -39,7 +39,7 @@ Das Spiel braucht einen Anbieter, der dauerhaft laufende Node-Server unterstütz
 
 Nach 10 Songs gewinnt, wer die meisten Punkte hat. Unter „Mehr Einstellungen“ gehen auch 5 oder 15 Songs. Die Reihe zeigt höchstens 4 Karten.
 
-**Wo spielt ihr?** Sitzt ihr zusammen, läuft die Musik nur auf dem Handy, das das Spiel gestartet hat. Seid ihr an verschiedenen Orten, läuft sie überall.
+**Musik:** Sie läuft immer nur auf dem Gerät des Hosts, also dem Gerät, das das Spiel gestartet hat. Ist der Host länger als eine Minute weg, übernimmt jemand anderes, bis er zurückkommt.
 
 **Andere Spielarten:** „Nacheinander“ (jeder sammelt eigene Karten) und „Nacheinander mit Chips“ stehen ebenfalls unter „Mehr Einstellungen“.
 

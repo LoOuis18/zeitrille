@@ -79,8 +79,7 @@ export class Game {
     this.players = [];
     this.hostId = null;
     // mode: 'together' = alle gleichzeitig, 'easy' = nacheinander, 'pro' = nacheinander mit Chips.
-    // sound: 'active' = Musik nur auf einem Gerät (Host oder Person am Zug), 'all' = auf allen.
-    this.settings = { target: 5, rounds: 10, filter: 'mix', mode: 'together', sound: 'active' };
+    this.settings = { target: 5, rounds: 10, filter: 'mix', mode: 'together' };
     this.phase = 'lobby'; // lobby → loading → guessing | placing → claiming → reveal → … → over
     this.reset();
   }
@@ -148,13 +147,12 @@ export class Game {
     return this.deck.pop() ?? null;
   }
 
-  configure({ target, rounds, filter, mode, sound }) {
+  configure({ target, rounds, filter, mode }) {
     need(this.phase === 'lobby', 'Das geht nur vor dem Start.');
     if ([5, 7, 10, 15].includes(target)) this.settings.target = target;
     if (Object.hasOwn(FILTERS, filter)) this.settings.filter = filter;
     if ([5, 10, 15].includes(rounds)) this.settings.rounds = rounds;
     if (['together', 'easy', 'pro'].includes(mode)) this.settings.mode = mode;
-    if (['active', 'all'].includes(sound)) this.settings.sound = sound;
   }
 
   start() {

@@ -1,5 +1,5 @@
 // Webserver ohne Abhängigkeiten: statische Dateien, Räume, Live-Updates (SSE) und Hörproben.
-import { randomBytes, randomInt } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -9,6 +9,7 @@ import { findTrack, loadSongs } from './lib.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const CLAIM_MS = 20_000;
+const HOST_AWAY_MS = 60_000;
 const MAX_ROOMS = 300;
 const ROOM_IDLE_MS = 2 * 60 * 60 * 1000;
 
@@ -17,6 +18,10 @@ const previews = existsSync(previewFile) ? JSON.parse(readFileSync(previewFile, 
 const songs = loadSongs(new URL('./data/songs.txt', import.meta.url))
   .filter((s) => previews[s.key])
   .map((s) => ({ ...s, ...{ preview: previews[s.key].preview, link: previews[s.key].link } }));
+
+// Ändert sich mit jeder neuen Fassung der Oberfläche. Offene Seiten merken daran, dass sie veraltet sind.
+const VERSION = ['index.html', 'app.js', 'style.css']
+  .reduce((h, f) => h.update(readFileSync(new URL(`./public/${f}`, import.meta.url))), createHash('sha256')).digest('hex').slice(0, 12);
 
 const rooms = new Map();
 const audio = new Map();
@@ -139,6 +144,7 @@ function join(room, name) {
   const token = id(18);
   room.game.addPlayer(playerId, name);
   room.members.set(token, { playerId, streams: new Set() });
+  room.mainHost ??= playerId;
   broadcast(room);
   return { code: room.code, id: playerId, token };
 }
@@ -151,6 +157,7 @@ function broadcast(room) {
     msLeft: ['claiming', 'guessing'].includes(room.game.phase) ? Math.max(0, room.deadline - Date.now()) : null,
     limitMs: room.limit,
     error: room.error,
+    version: VERSION,
   };
   const message = `data: ${JSON.stringify(state)}\n\n`;
   for (const m of room.members.values()) for (const s of m.streams) s.write(message);
@@ -164,6 +171,7 @@ function removeMember(room, playerId) {
   }
   const { game } = room;
   const needsTurn = game.removePlayer(playerId);
+  if (room.mainHost === playerId) room.mainHost = game.hostId;
   if (!game.players.length) return closeRoom(room);
   if (needsTurn) {
     if (game.winnerId) return game.finish();
@@ -218,6 +226,7 @@ function openStream(req, res, room, member) {
   member.streams.add(res);
   const player = game.player(member.playerId);
   player.online = true;
+  if (room.mainHost === player.id) game.hostId = player.id; // Zurück am Hauptgerät: Musik und Leitung auch.
   broadcast(room);
   req.on('close', () => {
     member.streams.delete(res);
@@ -225,11 +234,17 @@ function openStream(req, res, room, member) {
     setTimeout(() => {
       if (member.streams.size || !rooms.has(room.code) || !game.player(member.playerId)) return;
       player.online = false;
-      const substitute = game.players.find((p) => p.online);
-      if (game.hostId === player.id && substitute) game.hostId = substitute.id;
       revealIfDone(game);
       broadcast(room);
     }, 5000);
+    // Die Musik gehört zum Host. Deshalb übernimmt erst jemand anderes, wenn er länger weg ist.
+    setTimeout(() => {
+      if (member.streams.size || !rooms.has(room.code) || game.hostId !== player.id) return;
+      const substitute = game.players.find((p) => p.online);
+      if (!substitute) return;
+      game.hostId = substitute.id;
+      broadcast(room);
+    }, HOST_AWAY_MS).unref();
   });
 }
 
@@ -305,6 +320,9 @@ async function handle(req, res) {
 
   if (req.method === 'POST') {
     const body = await readBody(req);
+    if (['/api/create', '/api/join'].includes(path) && body.v !== VERSION) {
+      return json(res, 409, { error: 'Es gibt eine neue Version. Bitte lade die Seite neu.' });
+    }
     if (path === '/api/create') {
       const room = createRoom();
       try { return json(res, 200, join(room, body.name)); } catch (e) { closeRoom(room); throw e; }
@@ -333,7 +351,8 @@ async function handle(req, res) {
     }
     const file = Object.hasOwn(FILES, path) && FILES[path];
     if (file) {
-      const data = await readFile(new URL(`./public/${file[0]}`, import.meta.url));
+      let data = await readFile(new URL(`./public/${file[0]}`, import.meta.url));
+      if (path === '/') data = data.toString().replaceAll('%VERSION%', VERSION);
       res.writeHead(200, { 'Content-Type': file[1], 'Cache-Control': 'no-cache' });
       return res.end(data);
     }
