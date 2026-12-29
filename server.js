@@ -175,7 +175,6 @@ function act(room, playerId, body) {
     case 'buySafe': game.buySafe(playerId); break;
     case 'next':
       if (game.phase !== 'reveal') return;
-      if (playerId !== game.activeId) host();
       if (game.winnerId) { game.finish(); break; }
       game.nextTurn();
       return loadSong(room);

@@ -1,6 +1,6 @@
 # Zeitrille
 
-Ein Musikspiel für den Browser: Ein Song läuft, und du legst ihn an die richtige Stelle in deinem Zeitstrahl. Jeder spielt am eigenen Handy oder Computer, verbunden über einen Raumcode. Allein geht es auch.
+Ein Musikspiel für den Browser: Ein Song läuft, und du schätzt, wann er rauskam. Jeder spielt am eigenen Handy oder Computer, verbunden über einen Einladungslink oder Code. Allein geht es auch.
 
 Zeitrille ist ein eigenständiges Spiel mit eigenem Namen, eigener Gestaltung und eigener Songliste. Es gehört nicht zu Hitster oder Jumbo.
 
@@ -26,12 +26,15 @@ Das Spiel braucht einen Anbieter, der dauerhaft laufende Node-Server unterstütz
 
 ## Regeln
 
-1. Jeder startet mit einer Karte und 2 Chips. Reihum läuft für eine Person ein unbekannter Song.
-2. Wer dran ist, wählt eine Lücke im eigenen Zeitstrahl. Liegt der Song richtig, bleibt die Karte.
-3. Vor dem Aufdecken haben die anderen 20 Sekunden, um für 1 Chip auf eine andere Lücke zu setzen. Lag die Person am Zug falsch und die andere richtig, wandert die Karte zu ihr. Der Chip ist in jedem Fall weg.
-4. Wer am Zug Titel **und** Interpret nennt, bekommt 1 Chip (höchstens 5). Kleine Tippfehler zählen nicht.
-5. 1 Chip tauscht den Song. 3 Chips legen ihn sicher richtig.
-6. Wer zuerst 10 Karten hat, gewinnt. Der Host kann auch 5, 7 oder 15 einstellen.
+1. **Hören:** Wer dran ist, hört einen unbekannten Song.
+2. **Schätzen:** Ist er älter oder neuer als die eigenen Karten? Auf den passenden Platz tippen.
+3. **Aufdecken:** Richtig, dann gehört die Karte dir. Falsch, dann gibt es keine. Danach ist die nächste Person dran.
+
+Wer zuerst 5 Karten hat, gewinnt. Unter „Mehr Einstellungen“ gehen auch 7, 10 oder 15.
+
+**Wo spielt ihr?** Sitzt ihr zusammen, läuft die Musik nur auf dem Handy der Person, die dran ist. Seid ihr an verschiedenen Orten, läuft sie überall.
+
+**Mit Chips (für Fortgeschrittene):** Jeder startet mit 2 Chips. Glaubst du, dass jemand falsch liegt, setzt du 1 Chip auf den richtigen Platz und bekommst die Karte, wenn du recht hast. Titel und Interpret richtig eintippen bringt 1 Chip (höchstens 5). 1 Chip tauscht den Song, 3 Chips sichern die Karte.
 
 Es zählt das Jahr der ersten Veröffentlichung. Bei gleichen Jahren sind beide Seiten richtig.
 

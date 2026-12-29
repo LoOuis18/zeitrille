@@ -73,7 +73,8 @@ export class Game {
     this.songs = songs;
     this.players = [];
     this.hostId = null;
-    this.settings = { target: 10, filter: 'mix' };
+    // mode: 'easy' = nur einordnen, 'pro' = mit Chips. sound: 'active' = Musik nur bei der Person am Zug.
+    this.settings = { target: 5, filter: 'mix', mode: 'easy', sound: 'active' };
     this.phase = 'lobby'; // lobby → loading → placing → claiming → reveal → … → over
     this.reset();
   }
@@ -134,10 +135,12 @@ export class Game {
     return this.deck.pop() ?? null;
   }
 
-  configure({ target, filter }) {
+  configure({ target, filter, mode, sound }) {
     need(this.phase === 'lobby', 'Das geht nur vor dem Start.');
     if ([5, 7, 10, 15].includes(target)) this.settings.target = target;
     if (Object.hasOwn(FILTERS, filter)) this.settings.filter = filter;
+    if (['easy', 'pro'].includes(mode)) this.settings.mode = mode;
+    if (['active', 'all'].includes(sound)) this.settings.sound = sound;
   }
 
   start() {
@@ -182,7 +185,9 @@ export class Game {
     this.requireActive(id);
     need(this.validGap(gap), 'Wähle zuerst eine Lücke im Zeitstrahl.');
     this.gap = gap;
-    this.guess = guess && { title: String(guess.title ?? '').slice(0, 80), artist: String(guess.artist ?? '').slice(0, 80) };
+    const pro = this.settings.mode === 'pro';
+    this.guess = pro && guess && { title: String(guess.title ?? '').slice(0, 80), artist: String(guess.artist ?? '').slice(0, 80) };
+    if (!pro) return this.reveal();
     this.phase = 'claiming';
     if (!this.openClaimers().length) this.reveal();
   }
@@ -211,6 +216,7 @@ export class Game {
 
   skipSong(id) {
     this.requireActive(id);
+    need(this.settings.mode === 'pro', 'Das geht nur im Spiel mit Chips.');
     need(this.active.chips >= SKIP_COST, 'Dafür fehlt dir ein Chip.');
     this.active.chips -= SKIP_COST;
     this.phase = 'loading';
@@ -218,6 +224,7 @@ export class Game {
 
   buySafe(id) {
     this.requireActive(id);
+    need(this.settings.mode === 'pro', 'Das geht nur im Spiel mit Chips.');
     need(this.active.chips >= SAFE_COST, `Dafür brauchst du ${SAFE_COST} Chips.`);
     this.active.chips -= SAFE_COST;
     this.reveal(true);
